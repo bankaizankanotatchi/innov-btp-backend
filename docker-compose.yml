@@ -32,8 +32,11 @@ services:
     build: .
     container_name: btp_fastapi_backend
     restart: always
-    ports:
-      - "${BACKEND_PORT}:8000"
+    # Ne pas mapper le port sur l'hôte : utiliser le réseau docker 'web' et
+    # laisser Nginx Proxy Manager atteindre le conteneur par son nom.
+    # Si tu veux un mapping sur l'hôte, réactive la section `ports` ci-dessous.
+    # ports:
+    #   - "${BACKEND_PORT}:8000"
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       - MINIO_ENDPOINT=minio:9000
@@ -48,7 +51,13 @@ services:
     depends_on:
       - db
       - minio
+    networks:
+      - web
 
 volumes:
   btp_postgres_data:
   btp_minio_data:
+
+networks:
+  web:
+    external: true
