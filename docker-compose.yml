@@ -36,7 +36,7 @@ services:
     restart: always
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@btp_postgres_db:5432/${POSTGRES_DB}
-      - MINIO_ENDPOINT=btp_minio_storage:9000
+      - MINIO_ENDPOINT=http://btp_minio_storage:9000
       - MINIO_ACCESS_KEY=${MINIO_ROOT_USER}
       - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD}
       - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME}

@@ -44,7 +44,7 @@ async def lifespan(app: FastAPI):
 
     # Initialisation de MinIO (vérification et création du bucket avec politique publique)
     try:
-        s3_endpoint = settings.MINIO_ENDPOINT if settings.MINIO_ENDPOINT.startswith("http") else f"http://{settings.MINIO_ENDPOINT}"
+        s3_endpoint = settings.MINIO_ENDPOINT
         s3_client = boto3.client(
             "s3",
             endpoint_url=s3_endpoint,
