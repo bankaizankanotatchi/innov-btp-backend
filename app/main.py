@@ -1,7 +1,5 @@
 import json
 from contextlib import asynccontextmanager
-import boto3
-from botocore.client import Config
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -44,43 +42,38 @@ async def lifespan(app: FastAPI):
 
     # Initialisation de MinIO (vérification et création du bucket avec politique publique)
     try:
-        s3_endpoint = settings.MINIO_ENDPOINT
-        s3_client = boto3.client(
-            "s3",
-            endpoint_url=s3_endpoint,
-            aws_access_key_id=settings.MINIO_ACCESS_KEY,
-            aws_secret_access_key=settings.MINIO_SECRET_KEY,
-            config=Config(signature_version="s3v4"),
-            region_name="us-east-1"
+        from minio import Minio
+        from minio.error import S3Error
+        
+        endpoint = settings.MINIO_ENDPOINT.replace("http://", "").replace("https://", "")
+        secure = settings.MINIO_ENDPOINT.startswith("https")
+        
+        minio_client = Minio(
+            endpoint,
+            access_key=settings.MINIO_ACCESS_KEY,
+            secret_key=settings.MINIO_SECRET_KEY,
+            secure=secure
         )
         
-        # Vérifier si le bucket existe
-        try:
-            s3_client.head_bucket(Bucket=settings.MINIO_BUCKET_NAME)
-            print(f"[Startup] Le bucket MinIO '{settings.MINIO_BUCKET_NAME}' existe déjà.")
-        except Exception:
-            # Créer le bucket
-            s3_client.create_bucket(Bucket=settings.MINIO_BUCKET_NAME)
-            print(f"[Startup] Bucket MinIO '{settings.MINIO_BUCKET_NAME}' créé.")
+        bucket = settings.MINIO_BUCKET_NAME
+        if not minio_client.bucket_exists(bucket):
+            minio_client.make_bucket(bucket)
+            print(f"[Startup] Bucket MinIO '{bucket}' créé.")
             
-            # Définir la politique d'accès en lecture publique
-            bucket_policy = {
+            bucket_policy = json.dumps({
                 "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Sid": "PublicRead",
-                        "Effect": "Allow",
-                        "Principal": "*",
-                        "Action": ["s3:GetObject"],
-                        "Resource": [f"arn:aws:s3:::{settings.MINIO_BUCKET_NAME}/*"]
-                    }
-                ]
-            }
-            s3_client.put_bucket_policy(
-                Bucket=settings.MINIO_BUCKET_NAME,
-                Policy=json.dumps(bucket_policy)
-            )
-            print(f"[Startup] Politique publique définie pour le bucket '{settings.MINIO_BUCKET_NAME}'.")
+                "Statement": [{
+                    "Sid": "PublicRead",
+                    "Effect": "Allow",
+                    "Principal": "*",
+                    "Action": ["s3:GetObject"],
+                    "Resource": [f"arn:aws:s3:::{bucket}/*"]
+                }]
+            })
+            minio_client.set_bucket_policy(bucket, bucket_policy)
+            print(f"[Startup] Politique publique définie pour le bucket '{bucket}'.")
+        else:
+            print(f"[Startup] Le bucket MinIO '{bucket}' existe déjà.")
     except Exception as e:
         print(f"[Startup] Impossible d'initialiser le bucket MinIO : {e}")
         
