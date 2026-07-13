@@ -1,7 +1,8 @@
 services:
   db:
     image: postgres:15-alpine
-    container_name: btp_postgres_db
+    container_name: btp-postgres-db
+    hostname: btp-postgres-db
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -16,7 +17,8 @@ services:
 
   minio:
     image: minio/minio:latest
-    container_name: btp_minio_storage
+    container_name: btp-minio-storage
+    hostname: btp-minio-storage
     restart: always
     ports:
       - "${MINIO_API_PORT}:9000"
@@ -35,8 +37,8 @@ services:
     container_name: btp_fastapi_backend
     restart: always
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@btp_postgres_db:5432/${POSTGRES_DB}
-      - MINIO_ENDPOINT=http://btp_minio_storage:9000
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@btp-postgres-db:5432/${POSTGRES_DB}
+      - MINIO_ENDPOINT=http://btp-minio-storage:9000
       - MINIO_ACCESS_KEY=${MINIO_ROOT_USER}
       - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD}
       - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME}
