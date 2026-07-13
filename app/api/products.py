@@ -14,15 +14,15 @@ from app.core.config import settings
 
 router = APIRouter()
 
-# Initialisation du client S3 pour MinIO
-s3_client = boto3.client(
-    "s3",
-    endpoint_url=settings.MINIO_ENDPOINT,
-    aws_access_key_id=settings.MINIO_ACCESS_KEY,
-    aws_secret_access_key=settings.MINIO_SECRET_KEY,
-    config=Config(signature_version="s3v4"),
-    region_name="us-east-1"
-)
+def get_s3_client():
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.MINIO_ENDPOINT,
+        aws_access_key_id=settings.MINIO_ACCESS_KEY,
+        aws_secret_access_key=settings.MINIO_SECRET_KEY,
+        config=Config(signature_version="s3v4"),
+        region_name="us-east-1"
+    )
 
 # Route publique de listing avec filtres et recherche
 @router.get("/", response_model=PaginatedProducts)
@@ -183,6 +183,7 @@ def upload_image(
     
     try:
         # Uploader sur MinIO
+        s3_client = get_s3_client()
         s3_client.upload_fileobj(
             file.file,
             settings.MINIO_BUCKET_NAME,

@@ -4,7 +4,7 @@ from pydantic import ConfigDict
 class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql://btp_user:btp_password@localhost:5432/btp_db"
     
-    MINIO_ENDPOINT: str = "localhost:9000"
+    MINIO_ENDPOINT: str = "http://btp_minio_storage:9000"
     MINIO_ACCESS_KEY: str = "minioadmin"
     MINIO_SECRET_KEY: str = "minioadmin"
     MINIO_BUCKET_NAME: str = "products"
