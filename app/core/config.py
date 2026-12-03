@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     # Envoi des réponses aux messages de contact
     COMPANY_NAME: str = "Innov-BTP SARL"
+    RESEND_API_KEY: str | None = None
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
     SMTP_USER: str | None = None
