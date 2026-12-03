@@ -1,8 +1,4 @@
 from typing import List, Optional
-import uuid
-import os
-import boto3
-from botocore.client import Config
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
@@ -10,19 +6,12 @@ from app.core.database import get_db
 from app.api.deps import get_current_admin
 from app.models import Product, Category, User
 from app.schemas import ProductResponse, ProductCreate, ProductUpdate, PaginatedProducts
-from app.core.config import settings
+from app.core.audit import diff, log_action, resolve_names, snapshot
+from app.core.storage import upload_image as store_image
+
+PRODUCT_FIELDS = ["name", "description", "price", "stock", "image_url", "category_id", "is_active"]
 
 router = APIRouter()
-
-def get_s3_client():
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.MINIO_ENDPOINT,
-        aws_access_key_id=settings.MINIO_ACCESS_KEY,
-        aws_secret_access_key=settings.MINIO_SECRET_KEY,
-        config=Config(signature_version="s3v4"),
-        region_name="us-east-1"
-    )
 
 # Route publique de listing avec filtres et recherche
 @router.get("/", response_model=PaginatedProducts)
@@ -112,6 +101,8 @@ def create_product(
         is_active=request.is_active
     )
     db.add(product)
+    db.flush()
+    log_action(db, admin, "create", "product", product.id, product.name, commit=False)
     db.commit()
     db.refresh(product)
     return product
@@ -129,7 +120,8 @@ def update_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Produit non trouvé"
         )
-        
+    before = snapshot(product, PRODUCT_FIELDS)
+
     if request.category_id is not None:
         if request.category_id == 0:  # Option pour enlever la catégorie
             product.category_id = None
@@ -144,7 +136,10 @@ def update_product(
 
     for key, value in request.model_dump(exclude_unset=True, exclude={"category_id"}).items():
         setattr(product, key, value)
-        
+
+    log_action(db, admin, "update", "product", product.id, product.name,
+               resolve_names(db, diff(before, snapshot(product, PRODUCT_FIELDS)), "category_id", Category),
+               commit=False)
     db.commit()
     db.refresh(product)
     return product
@@ -161,6 +156,7 @@ def delete_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Produit non trouvé"
         )
+    log_action(db, admin, "delete", "product", product.id, product.name, commit=False)
     db.delete(product)
     db.commit()
     return {"detail": "Produit supprimé avec succès"}
@@ -170,34 +166,4 @@ def upload_image(
     file: UploadFile = File(...),
     admin: User = Depends(get_current_admin)
 ):
-    # Vérifier l'extension
-    file_ext = os.path.splitext(file.filename)[1].lower()
-    if file_ext not in [".jpg", ".jpeg", ".png", ".webp", ".gif"]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Format de fichier non supporté. Formats valides: jpg, jpeg, png, webp, gif"
-        )
-        
-    # Générer un nom unique
-    unique_filename = f"{uuid.uuid4()}{file_ext}"
-    
-    try:
-        # Uploader sur MinIO
-        s3_client = get_s3_client()
-        s3_client.upload_fileobj(
-            file.file,
-            settings.MINIO_BUCKET_NAME,
-            unique_filename,
-            ExtraArgs={"ContentType": file.content_type}
-        )
-        
-        # URL externe d'accès public
-        image_url = f"{settings.MINIO_EXTERNAL_URL}/{settings.MINIO_BUCKET_NAME}/{unique_filename}"
-        
-        return {"image_url": image_url}
-        
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erreur lors du téléversement de l'image : {str(e)}"
-        )
+    return {"image_url": store_image(file, "products")}

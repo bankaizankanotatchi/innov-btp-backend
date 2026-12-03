@@ -5,6 +5,7 @@ from app.core.database import get_db
 from app.api.deps import get_current_admin
 from app.models import Category, User
 from app.schemas import CategoryResponse, CategoryCreate, CategoryUpdate
+from app.core.audit import diff, log_action, snapshot
 
 router = APIRouter()
 
@@ -43,6 +44,8 @@ def create_category(
         description=request.description
     )
     db.add(category)
+    db.flush()
+    log_action(db, admin, "create", "category", category.id, category.name, commit=False)
     db.commit()
     db.refresh(category)
     return category
@@ -60,7 +63,8 @@ def update_category(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Catégorie non trouvée"
         )
-    
+    before = snapshot(category, ["name", "description"])
+
     if request.name is not None and request.name != category.name:
         existing = db.query(Category).filter(Category.name == request.name).first()
         if existing:
@@ -72,7 +76,9 @@ def update_category(
         
     if request.description is not None:
         category.description = request.description
-        
+
+    log_action(db, admin, "update", "category", category.id, category.name,
+               diff(before, snapshot(category, ["name", "description"])), commit=False)
     db.commit()
     db.refresh(category)
     return category
@@ -89,6 +95,7 @@ def delete_category(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Catégorie non trouvée"
         )
+    log_action(db, admin, "delete", "category", category.id, category.name, commit=False)
     db.delete(category)
     db.commit()
     return {"detail": "Catégorie supprimée avec succès"}

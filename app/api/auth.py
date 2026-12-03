@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.models import User, Session as UserSession
 from app.schemas import Token, UserResponse
 from app.api.deps import get_current_active_user
+from app.core.audit import diff, log_action, snapshot
 from pydantic import BaseModel, EmailStr
 
 router = APIRouter()
@@ -179,6 +180,7 @@ def update_me(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db)
 ):
+    before = snapshot(current_user, ["full_name", "hashed_password"])
     if request.full_name is not None:
         current_user.full_name = request.full_name
     if request.password is not None:
@@ -188,7 +190,10 @@ def update_me(
                 detail="Le mot de passe doit faire au moins 6 caractères"
             )
         current_user.hashed_password = get_password_hash(request.password)
-    
+
+    log_action(db, current_user, "update", "user", current_user.id,
+               current_user.full_name or current_user.email,
+               diff(before, snapshot(current_user, ["full_name", "hashed_password"])), commit=False)
     db.commit()
     db.refresh(current_user)
     return current_user

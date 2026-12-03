@@ -1,5 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field
-from typing import Optional, List
+from typing import Optional, List, Any
+from datetime import datetime
 
 # Token Schemas
 class Token(BaseModel):
@@ -84,6 +85,97 @@ class ProductResponse(ProductBase):
 
 class PaginatedProducts(BaseModel):
     items: List[ProductResponse]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+# Project Schemas
+class ProjectImageIn(BaseModel):
+    image_url: str
+    caption: Optional[str] = None
+
+class ProjectImageResponse(ProjectImageIn):
+    id: int
+    position: int
+
+    class Config:
+        from_attributes = True
+
+class ProjectBase(BaseModel):
+    name: str = Field(..., min_length=1)
+    client_name: Optional[str] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    is_published: bool = True
+
+class ProjectCreate(ProjectBase):
+    images: List[ProjectImageIn] = []
+
+class ProjectUpdate(BaseModel):
+    name: Optional[str] = None
+    client_name: Optional[str] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    is_published: Optional[bool] = None
+    images: Optional[List[ProjectImageIn]] = None  # si fourni : remplace le catalogue (ordre conservé)
+
+class ProjectResponse(ProjectBase):
+    id: int
+    created_at: datetime
+    images: List[ProjectImageResponse] = []
+
+    class Config:
+        from_attributes = True
+
+# Gallery Schemas
+class GalleryCategoryBase(BaseModel):
+    name: str = Field(..., min_length=1)
+
+class GalleryCategoryResponse(GalleryCategoryBase):
+    id: int
+
+    class Config:
+        from_attributes = True
+
+class GalleryPhotoBase(BaseModel):
+    image_url: str
+    title: str = Field(..., min_length=1)
+    description: Optional[str] = None
+    category_id: Optional[int] = None
+
+class GalleryPhotoUpdate(BaseModel):
+    image_url: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    category_id: Optional[int] = None
+
+class GalleryPhotoResponse(GalleryPhotoBase):
+    id: int
+    created_at: datetime
+    category: Optional[GalleryCategoryResponse] = None
+
+    class Config:
+        from_attributes = True
+
+# Audit Schemas
+class AuditLogResponse(BaseModel):
+    id: int
+    user_id: Optional[int] = None
+    user_name: str
+    action: str
+    entity_type: str
+    entity_id: Optional[int] = None
+    entity_label: Optional[str] = None
+    changes: Optional[dict[str, Any]] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class PaginatedAuditLogs(BaseModel):
+    items: List[AuditLogResponse]
     total: int
     page: int
     size: int
