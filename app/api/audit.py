@@ -14,7 +14,7 @@ router = APIRouter(dependencies=[Depends(get_current_admin)])
 @router.get("/", response_model=PaginatedAuditLogs)
 def list_audit_logs(
     page: int = Query(1, ge=1),
-    size: int = Query(30, ge=1, le=200),
+    size: int = Query(10, ge=1, le=200),
     entity_type: Optional[str] = Query(None),
     entity_id: Optional[int] = Query(None),
     user_id: Optional[int] = Query(None),

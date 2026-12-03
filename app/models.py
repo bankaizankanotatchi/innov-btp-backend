@@ -101,7 +101,7 @@ class GalleryPhoto(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     image_url = Column(String, nullable=False)
-    title = Column(String, nullable=False)
+    title = Column(String, nullable=True)
     description = Column(Text, nullable=True)
     category_id = Column(Integer, ForeignKey("gallery_categories.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)

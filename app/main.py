@@ -4,6 +4,7 @@ import boto3
 from botocore.client import Config
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -24,6 +25,10 @@ from app.api.contact import router as contact_router
 async def lifespan(app: FastAPI):
     # Initialisation de la base de données (création des tables)
     Base.metadata.create_all(bind=engine)
+    # Migration légère : l'intitulé des photos est devenu facultatif
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE gallery_photos ALTER COLUMN title DROP NOT NULL"))
     
     # Création du compte administrateur initial (identifiants lus depuis l'environnement)
     db: Session = SessionLocal()

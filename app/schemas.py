@@ -142,7 +142,7 @@ class GalleryCategoryResponse(GalleryCategoryBase):
 
 class GalleryPhotoBase(BaseModel):
     image_url: str
-    title: str = Field(..., min_length=1)
+    title: Optional[str] = None
     description: Optional[str] = None
     category_id: Optional[int] = None
 
@@ -159,6 +159,38 @@ class GalleryPhotoResponse(GalleryPhotoBase):
 
     class Config:
         from_attributes = True
+
+class PaginatedGalleryPhotos(BaseModel):
+    items: List[GalleryPhotoResponse]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+class GalleryFeedProject(BaseModel):
+    id: int
+    name: str
+
+class GalleryFeedItem(BaseModel):
+    key: str
+    image_url: str
+    title: Optional[str] = None
+    description: Optional[str] = None
+    category: str
+    project: Optional[GalleryFeedProject] = None
+
+class GalleryFeedFilter(BaseModel):
+    value: str
+    label: str
+    count: int
+
+class GalleryFeed(BaseModel):
+    items: List[GalleryFeedItem]
+    total: int
+    page: int
+    size: int
+    pages: int
+    filters: List[GalleryFeedFilter]
 
 # Audit Schemas
 class AuditLogResponse(BaseModel):

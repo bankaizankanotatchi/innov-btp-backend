@@ -49,7 +49,7 @@ def create_message(request: ContactMessageCreate, db: Session = Depends(get_db))
 @router.get("/", response_model=PaginatedContactMessages)
 def list_messages(
     page: int = Query(1, ge=1),
-    size: int = Query(20, ge=1, le=100),
+    size: int = Query(10, ge=1, le=100),
     unread: bool = Query(False),
     q: Optional[str] = Query(None),
     db: Session = Depends(get_db),
