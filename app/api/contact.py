@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_editor
 from app.core.audit import log_action
 from app.core.config import settings
 from app.core.database import get_db
@@ -53,7 +53,7 @@ def list_messages(
     unread: bool = Query(False),
     q: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     query = db.query(ContactMessage)
     if unread:
@@ -85,13 +85,13 @@ def list_messages(
 
 
 @router.get("/unread-count")
-def unread_count(db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+def unread_count(db: Session = Depends(get_db), admin: User = Depends(get_current_editor)):
     count = db.query(func.count(ContactMessage.id)).filter(ContactMessage.is_read.is_(False)).scalar()
     return {"count": count}
 
 
 @router.get("/{message_id}", response_model=ContactMessageDetail)
-def get_message(message_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+def get_message(message_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_editor)):
     return _message_or_404(db, message_id)
 
 
@@ -100,7 +100,7 @@ def set_read(
     message_id: int,
     request: ContactReadUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     message = _message_or_404(db, message_id)
     message.is_read = request.is_read
@@ -114,7 +114,7 @@ def reply(
     message_id: int,
     request: ContactReplyCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     message = _message_or_404(db, message_id)
     author = admin.full_name or admin.email
@@ -144,7 +144,7 @@ def reply(
 
 
 @router.delete("/{message_id}")
-def delete_message(message_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+def delete_message(message_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_editor)):
     message = _message_or_404(db, message_id)
     log_action(db, admin, "delete", "contact_message", message.id, f"{message.name} <{message.email}>", commit=False)
     db.delete(message)

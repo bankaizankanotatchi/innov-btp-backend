@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_editor
 from app.core.audit import diff, log_action, resolve_names, snapshot
 from app.core.database import get_db
 from app.models import GalleryCategory, GalleryPhoto, User
@@ -63,7 +63,7 @@ def list_categories(db: Session = Depends(get_db)):
 def create_category(
     request: GalleryCategoryBase,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     name = request.name.strip()
     if db.query(GalleryCategory).filter(GalleryCategory.name == name).first():
@@ -82,7 +82,7 @@ def update_category(
     category_id: int,
     request: GalleryCategoryBase,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     category = db.query(GalleryCategory).filter(GalleryCategory.id == category_id).first()
     if not category:
@@ -103,7 +103,7 @@ def update_category(
 def delete_category(
     category_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     category = db.query(GalleryCategory).filter(GalleryCategory.id == category_id).first()
     if not category:
@@ -135,7 +135,7 @@ def list_photos(db: Session = Depends(get_db)):
 def create_photo(
     request: GalleryPhotoBase,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     _check_category(db, request.category_id)
     photo = GalleryPhoto(**request.model_dump())
@@ -151,7 +151,7 @@ def update_photo(
     photo_id: int,
     request: GalleryPhotoUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     photo = _photo_or_404(db, photo_id)
     data = request.model_dump(exclude_unset=True)
@@ -173,7 +173,7 @@ def update_photo(
 def delete_photo(
     photo_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     photo = _photo_or_404(db, photo_id)
     log_action(db, admin, "delete", "gallery_photo", photo.id, photo.title, commit=False)

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from app.core.database import get_db
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_editor
 from app.models import Product, Category, User
 from app.schemas import ProductResponse, ProductCreate, ProductUpdate, PaginatedProducts
 from app.core.audit import diff, log_action, resolve_names, snapshot
@@ -61,7 +61,7 @@ def get_products(
 @router.get("/all-admin", response_model=List[ProductResponse])
 def get_products_admin(
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     return db.query(Product).order_by(Product.id.desc()).all()
 
@@ -81,7 +81,7 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
 def create_product(
     request: ProductCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     if request.category_id:
         category = db.query(Category).filter(Category.id == request.category_id).first()
@@ -112,7 +112,7 @@ def update_product(
     product_id: int,
     request: ProductUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
@@ -148,7 +148,7 @@ def update_product(
 def delete_product(
     product_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
@@ -164,6 +164,6 @@ def delete_product(
 @router.post("/upload-image")
 def upload_image(
     file: UploadFile = File(...),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     return {"image_url": store_image(file, "products")}

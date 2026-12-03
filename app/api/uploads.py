@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_editor
 from app.core.storage import upload_image
 from app.models import User
 
@@ -13,7 +13,7 @@ ALLOWED_FOLDERS = {"products", "projects", "gallery"}
 def upload_image_route(
     file: UploadFile = File(...),
     folder: str = Query("gallery"),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     if folder not in ALLOWED_FOLDERS:
         folder = "gallery"

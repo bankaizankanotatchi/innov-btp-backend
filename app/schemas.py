@@ -17,7 +17,7 @@ class TokenPayload(BaseModel):
 class UserBase(BaseModel):
     email: EmailStr
     full_name: Optional[str] = None
-    role: str = "user"
+    role: str = Field("user", pattern="^(admin|user)$")
     is_active: bool = True
 
 class UserCreate(UserBase):
@@ -27,7 +27,7 @@ class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
     password: Optional[str] = Field(None, min_length=6)
     full_name: Optional[str] = None
-    role: Optional[str] = None
+    role: Optional[str] = Field(None, pattern="^(admin|user)$")
     is_active: Optional[bool] = None
 
 class UserResponse(UserBase):

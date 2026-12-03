@@ -57,3 +57,14 @@ def get_current_admin(
             detail="The user doesn't have enough privileges"
         )
     return current_user
+
+def get_current_editor(
+    current_user: User = Depends(get_current_active_user),
+) -> User:
+    """Tout compte actif (admin ou éditeur) : gestion du contenu et des messages."""
+    if current_user.role not in ("admin", "user"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The user doesn't have enough privileges"
+        )
+    return current_user

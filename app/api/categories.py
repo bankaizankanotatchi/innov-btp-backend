@@ -2,7 +2,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_editor
 from app.models import Category, User
 from app.schemas import CategoryResponse, CategoryCreate, CategoryUpdate
 from app.core.audit import diff, log_action, snapshot
@@ -31,7 +31,7 @@ def get_category_by_id(category_id: int, db: Session = Depends(get_db)):
 def create_category(
     request: CategoryCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     existing = db.query(Category).filter(Category.name == request.name).first()
     if existing:
@@ -55,7 +55,7 @@ def update_category(
     category_id: int,
     request: CategoryUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     category = db.query(Category).filter(Category.id == category_id).first()
     if not category:
@@ -87,7 +87,7 @@ def update_category(
 def delete_category(
     category_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin)
+    admin: User = Depends(get_current_editor)
 ):
     category = db.query(Category).filter(Category.id == category_id).first()
     if not category:

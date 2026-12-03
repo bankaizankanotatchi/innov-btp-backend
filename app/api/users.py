@@ -39,7 +39,7 @@ def create_user(
         email=request.email,
         hashed_password=hashed_password,
         full_name=request.full_name,
-        role="user",
+        role=request.role,
         is_active=request.is_active
     )
     db.add(db_user)

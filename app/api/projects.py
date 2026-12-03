@@ -3,7 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_editor
 from app.core.audit import diff, log_action, snapshot
 from app.core.database import get_db
 from app.models import Project, ProjectImage, User
@@ -46,7 +46,7 @@ def list_projects(
 @router.get("/all-admin", response_model=List[ProjectResponse])
 def list_projects_admin(
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     return (
         db.query(Project)
@@ -69,7 +69,7 @@ def get_project(project_id: int, db: Session = Depends(get_db)):
 def create_project(
     request: ProjectCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     project = Project(**request.model_dump(exclude={"images"}))
     project.images = [
@@ -91,7 +91,7 @@ def update_project(
     project_id: int,
     request: ProjectUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     project = _get_or_404(db, project_id)
     before = snapshot(project, TRACKED_FIELDS)
@@ -123,7 +123,7 @@ def update_project(
 def delete_project(
     project_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_editor),
 ):
     project = _get_or_404(db, project_id)
     log_action(db, admin, "delete", "project", project.id, project.name, commit=False)
