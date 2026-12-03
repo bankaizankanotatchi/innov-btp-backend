@@ -1,10 +1,12 @@
 """Envoi d'emails (réponses aux messages de contact).
 
-Deux transports, au choix via le .env :
-- Resend (API HTTPS) si RESEND_API_KEY est défini — recommandé, aucun port SMTP requis ;
+Trois transports, choisis via le .env (premier renseigné gagne) :
+- Brevo (API HTTPS) si BREVO_API_KEY est défini ;
+- Resend (API HTTPS) si RESEND_API_KEY est défini ;
 - SMTP classique sinon (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_USE_SSL).
-Dans les deux cas SMTP_FROM est l'adresse d'expédition (domaine vérifié chez Resend).
+SMTP_FROM est toujours l'adresse d'expédition (expéditeur vérifié chez Brevo/Resend).
 """
+import html
 import json
 import smtplib
 import ssl
@@ -18,10 +20,54 @@ from fastapi import HTTPException, status
 from app.core.config import settings
 
 RESEND_URL = "https://api.resend.com/emails"
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 
 
 def smtp_configured() -> bool:
-    return bool(settings.SMTP_FROM and (settings.RESEND_API_KEY or settings.SMTP_HOST))
+    return bool(settings.SMTP_FROM and (settings.BREVO_API_KEY or settings.RESEND_API_KEY or settings.SMTP_HOST))
+
+
+def _post_json(url: str, payload: dict, headers: dict, provider: str) -> None:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Accept": "application/json",
+                 "User-Agent": "innov-backend/1.0", **headers},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resp.read()
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode()).get("message") or e.reason
+        except Exception:
+            detail = e.reason
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Échec de l'envoi de l'email ({provider} {e.code}) : {detail}",
+        )
+    except (urllib.error.URLError, OSError) as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Échec de l'envoi de l'email : {e}",
+        )
+
+
+def _send_brevo(*, to: str, subject: str, body: str, sender_name: str, reply_to: str | None) -> None:
+    # Brevo exige htmlContent : on envoie le texte échappé, sauts de ligne conservés.
+    html_body = "<div style=\"font-family:Arial,sans-serif;font-size:14px;line-height:1.5\">" \
+        + html.escape(body).replace("\n", "<br>") + "</div>"
+    payload = {
+        "sender": {"name": sender_name, "email": settings.SMTP_FROM},
+        "to": [{"email": to}],
+        "subject": subject,
+        "htmlContent": html_body,
+        "textContent": body,
+    }
+    if reply_to:
+        payload["replyTo"] = {"email": reply_to}
+    _post_json(BREVO_URL, payload, {"api-key": settings.BREVO_API_KEY}, "Brevo")
 
 
 def _send_resend(*, to: str, subject: str, body: str, sender: str, reply_to: str | None) -> None:
@@ -97,6 +143,10 @@ def send_email(*, to: str, subject: str, body: str, sender_name: str, reply_to: 
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="L'envoi d'email n'est pas configuré sur le serveur (RESEND_API_KEY ou SMTP manquant).",
         )
+    if settings.BREVO_API_KEY:
+        _send_brevo(to=to, subject=subject, body=body, sender_name=sender_name,
+                    reply_to=reply_to or settings.SMTP_FROM)
+        return
     sender = formataddr((sender_name, settings.SMTP_FROM))
     if settings.RESEND_API_KEY:
         _send_resend(to=to, subject=subject, body=body, sender=sender, reply_to=reply_to)
