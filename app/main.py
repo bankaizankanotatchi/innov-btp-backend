@@ -18,6 +18,7 @@ from app.api.projects import router as projects_router
 from app.api.gallery import router as gallery_router
 from app.api.audit import router as audit_router
 from app.api.uploads import router as uploads_router
+from app.api.contact import router as contact_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -104,6 +105,7 @@ app.include_router(projects_router, prefix="/api/projects", tags=["Projects"])
 app.include_router(gallery_router, prefix="/api/gallery", tags=["Gallery"])
 app.include_router(audit_router, prefix="/api/audit-logs", tags=["Audit"])
 app.include_router(uploads_router, prefix="/api/uploads", tags=["Uploads"])
+app.include_router(contact_router, prefix="/api/contact-messages", tags=["Contact"])
 
 @app.get("/api/health")
 def health_check():

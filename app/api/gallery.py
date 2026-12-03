@@ -1,6 +1,7 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import get_current_admin
@@ -38,9 +39,24 @@ def _photo_or_404(db: Session, photo_id: int) -> GalleryPhoto:
 
 
 # ── Catégories ────────────────────────────────────────────
+def _photo_counts(db: Session) -> dict[int, int]:
+    rows = (
+        db.query(GalleryPhoto.category_id, func.count(GalleryPhoto.id))
+        .filter(GalleryPhoto.category_id.isnot(None))
+        .group_by(GalleryPhoto.category_id)
+        .all()
+    )
+    return {cid: n for cid, n in rows}
+
+
+def _with_counts(db: Session, categories: list[GalleryCategory]) -> list[dict]:
+    counts = _photo_counts(db)
+    return [{"id": c.id, "name": c.name, "photo_count": counts.get(c.id, 0)} for c in categories]
+
+
 @router.get("/categories", response_model=List[GalleryCategoryResponse])
 def list_categories(db: Session = Depends(get_db)):
-    return db.query(GalleryCategory).order_by(GalleryCategory.name.asc()).all()
+    return _with_counts(db, db.query(GalleryCategory).order_by(GalleryCategory.name.asc()).all())
 
 
 @router.post("/categories", response_model=GalleryCategoryResponse, status_code=status.HTTP_201_CREATED)
@@ -58,7 +74,7 @@ def create_category(
     log_action(db, admin, "create", "gallery_category", category.id, category.name, commit=False)
     db.commit()
     db.refresh(category)
-    return category
+    return {"id": category.id, "name": category.name, "photo_count": _photo_counts(db).get(category.id, 0)}
 
 
 @router.put("/categories/{category_id}", response_model=GalleryCategoryResponse)
@@ -80,7 +96,7 @@ def update_category(
                diff(before, snapshot(category, ["name"])), commit=False)
     db.commit()
     db.refresh(category)
-    return category
+    return {"id": category.id, "name": category.name, "photo_count": _photo_counts(db).get(category.id, 0)}
 
 
 @router.delete("/categories/{category_id}")
@@ -92,8 +108,14 @@ def delete_category(
     category = db.query(GalleryCategory).filter(GalleryCategory.id == category_id).first()
     if not category:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Catégorie non trouvée")
+    used = db.query(func.count(GalleryPhoto.id)).filter(GalleryPhoto.category_id == category.id).scalar()
+    if used:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Impossible de supprimer « {category.name} » : {used} photo(s) l'utilisent encore.",
+        )
     log_action(db, admin, "delete", "gallery_category", category.id, category.name, commit=False)
-    db.delete(category)  # les photos passent "sans catégorie" (SET NULL)
+    db.delete(category)
     db.commit()
     return {"detail": "Catégorie supprimée"}
 

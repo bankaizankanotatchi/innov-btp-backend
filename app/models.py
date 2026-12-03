@@ -122,3 +122,40 @@ class AuditLog(Base):
     entity_label = Column(String, nullable=True)
     changes = Column(JSON, nullable=True)  # {champ: [ancien, nouveau]}
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False, index=True)
+
+
+class ContactMessage(Base):
+    """Message envoyé depuis le formulaire de contact / devis du site."""
+    __tablename__ = "contact_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    email = Column(String, nullable=False, index=True)
+    phone = Column(String, nullable=True)
+    city = Column(String, nullable=True)
+    kind = Column(String, default="contact", nullable=False)  # contact | devis
+    message = Column(Text, nullable=False)
+    is_read = Column(Boolean, default=False, nullable=False, index=True)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now, nullable=False, index=True)
+
+    replies = relationship(
+        "ContactReply",
+        back_populates="message",
+        cascade="all, delete-orphan",
+        order_by="ContactReply.created_at",
+    )
+
+
+class ContactReply(Base):
+    """Réponse envoyée par email au client depuis le dashboard."""
+    __tablename__ = "contact_replies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    message_id = Column(Integer, ForeignKey("contact_messages.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    user_name = Column(String, nullable=False)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
+
+    message = relationship("ContactMessage", back_populates="replies")

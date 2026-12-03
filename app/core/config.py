@@ -20,6 +20,16 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: str = "admin@innovbtp.com"
     ADMIN_PASSWORD: str | None = None
 
+    # Envoi des réponses aux messages de contact
+    COMPANY_NAME: str = "Innov-BTP SARL"
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str | None = None
+    SMTP_REPLY_TO: str | None = None
+    SMTP_USE_SSL: bool = False
+
     model_config = ConfigDict(
         env_file=".env",
         extra="ignore"

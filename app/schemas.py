@@ -135,6 +135,7 @@ class GalleryCategoryBase(BaseModel):
 
 class GalleryCategoryResponse(GalleryCategoryBase):
     id: int
+    photo_count: int = 0
 
     class Config:
         from_attributes = True
@@ -180,3 +181,53 @@ class PaginatedAuditLogs(BaseModel):
     page: int
     size: int
     pages: int
+
+
+# Contact Schemas
+class ContactMessageCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    email: EmailStr
+    phone: Optional[str] = Field(None, max_length=40)
+    city: Optional[str] = Field(None, max_length=120)
+    kind: str = Field("contact", pattern="^(contact|devis)$")
+    message: str = Field(..., min_length=2, max_length=5000)
+    website: Optional[str] = None  # champ piège anti-robots
+
+class ContactReplyCreate(BaseModel):
+    body: str = Field(..., min_length=1, max_length=10000)
+
+class ContactReadUpdate(BaseModel):
+    is_read: bool
+
+class ContactReplyResponse(BaseModel):
+    id: int
+    user_name: str
+    body: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class ContactMessageDetail(BaseModel):
+    id: int
+    name: str
+    email: str
+    phone: Optional[str] = None
+    city: Optional[str] = None
+    kind: str
+    message: str
+    is_read: bool
+    read_at: Optional[datetime] = None
+    created_at: datetime
+    replies: List[ContactReplyResponse] = []
+
+    class Config:
+        from_attributes = True
+
+class PaginatedContactMessages(BaseModel):
+    items: List[ContactMessageDetail]
+    total: int
+    page: int
+    size: int
+    pages: int
+    unread_count: int
