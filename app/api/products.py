@@ -1,13 +1,14 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Query
 from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from app.core.database import get_db
 from app.api.deps import get_current_editor
 from app.models import Product, Category, Subcategory, User
 from app.schemas import ProductResponse, ProductCreate, ProductUpdate, PaginatedProducts
 from app.core.audit import diff, log_action, resolve_names, snapshot
 from app.core.storage import upload_image as store_image
+from app.core.pricing import get_price_mode, with_display_price
 
 PRODUCT_FIELDS = ["reference", "name", "description", "price", "price_2", "stock", "image_url",
                   "category_id", "subcategory_id", "is_active"]
@@ -69,11 +70,15 @@ def get_products(
     if subcategory_id:
         query = query.filter(Product.subcategory_id == subcategory_id)
         
+    # Le filtre porte sur le prix réellement affiché (Prix 1 ou Prix 2 selon le réglage)
+    mode = get_price_mode(db)
+    first, second = (Product.price, Product.price_2) if mode == "1" else (Product.price_2, Product.price)
+    shown = func.coalesce(func.nullif(first, 0), func.nullif(second, 0), 0)
     if min_price is not None:
-        query = query.filter(Product.price >= min_price)
-        
+        query = query.filter(shown >= min_price)
+
     if max_price is not None:
-        query = query.filter(Product.price <= max_price)
+        query = query.filter(shown <= max_price)
         
     total = query.count()
     pages = (total + size - 1) // size if total > 0 else 1
@@ -82,7 +87,7 @@ def get_products(
     products = _with_relations(query).order_by(Product.id.desc()).offset(offset).limit(size).all()
     
     return {
-        "items": products,
+        "items": with_display_price(db, products, mode),
         "total": total,
         "page": page,
         "size": size,
@@ -95,7 +100,7 @@ def get_products_admin(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_editor)
 ):
-    return _with_relations(db.query(Product)).order_by(Product.id.desc()).all()
+    return with_display_price(db, _with_relations(db.query(Product)).order_by(Product.id.desc()).all())
 
 # Route publique (détail)
 @router.get("/{product_id}", response_model=ProductResponse)
@@ -106,6 +111,7 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Produit non trouvé"
         )
+    with_display_price(db, [product])
     return product
 
 # Routes protégées Admin
@@ -126,6 +132,7 @@ def create_product(
     log_action(db, admin, "create", "product", product.id, product.name, commit=False)
     db.commit()
     db.refresh(product)
+    with_display_price(db, [product])
     return product
 
 @router.put("/{product_id}", response_model=ProductResponse)
@@ -163,6 +170,7 @@ def update_product(
                commit=False)
     db.commit()
     db.refresh(product)
+    with_display_price(db, [product])
     return product
 
 @router.delete("/{product_id}")

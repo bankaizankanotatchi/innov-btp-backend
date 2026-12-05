@@ -183,3 +183,11 @@ class ContactReply(Base):
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
 
     message = relationship("ContactMessage", back_populates="replies")
+
+
+class SiteSetting(Base):
+    """Réglages simples du site (clé / valeur), ex. le prix affiché aux clients."""
+    __tablename__ = "site_settings"
+
+    key = Column(String, primary_key=True)
+    value = Column(String, nullable=False)

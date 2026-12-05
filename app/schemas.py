@@ -102,6 +102,8 @@ class ProductUpdate(BaseModel):
 
 class ProductResponse(ProductBase):
     id: int
+    # Prix montré aux clients selon le réglage « Prix 1 / Prix 2 » (avec repli)
+    display_price: float = 0
     category: Optional[CategoryBrief] = None
     subcategory: Optional[SubcategoryBrief] = None
 
