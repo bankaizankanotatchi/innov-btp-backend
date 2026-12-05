@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, DateTime, Text, JSON
+from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, DateTime, Text, JSON, UniqueConstraint
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 from app.core.database import Base
@@ -33,7 +33,27 @@ class Category(Base):
     name = Column(String, unique=True, index=True, nullable=False)
     description = Column(String, nullable=True)
 
-    products = relationship("Product", back_populates="category", cascade="all, delete-orphan")
+    products = relationship("Product", back_populates="category")
+    subcategories = relationship(
+        "Subcategory",
+        back_populates="category",
+        cascade="all, delete-orphan",
+        order_by="Subcategory.name",
+    )
+
+
+class Subcategory(Base):
+    """Sous-catégorie facultative d'un produit, rattachée à une catégorie."""
+    __tablename__ = "subcategories"
+    __table_args__ = (UniqueConstraint("category_id", "name", name="uq_subcategory_category_name"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    category = relationship("Category", back_populates="subcategories")
+    products = relationship("Product", back_populates="subcategory")
+
 
 class Product(Base):
     __tablename__ = "products"
@@ -45,9 +65,13 @@ class Product(Base):
     stock = Column(Integer, default=0, nullable=False)
     image_url = Column(String, nullable=True)
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
+    subcategory_id = Column(Integer, ForeignKey("subcategories.id", ondelete="SET NULL"), nullable=True, index=True)
+    reference = Column(String, nullable=True, index=True)  # code article du stock
+    price_2 = Column(Float, nullable=True)  # second prix de vente
     is_active = Column(Boolean, default=True, nullable=False)
 
     category = relationship("Category", back_populates="products")
+    subcategory = relationship("Subcategory", back_populates="products")
 
 
 def _now():

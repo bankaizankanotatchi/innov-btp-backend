@@ -29,6 +29,15 @@ async def lifespan(app: FastAPI):
     if engine.dialect.name == "postgresql":
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE gallery_photos ALTER COLUMN title DROP NOT NULL"))
+            # Produits : sous-catégorie facultative, code article, second prix de vente
+            conn.execute(text(
+                "ALTER TABLE products ADD COLUMN IF NOT EXISTS subcategory_id INTEGER "
+                "REFERENCES subcategories(id) ON DELETE SET NULL"
+            ))
+            conn.execute(text("ALTER TABLE products ADD COLUMN IF NOT EXISTS reference VARCHAR"))
+            conn.execute(text("ALTER TABLE products ADD COLUMN IF NOT EXISTS price_2 DOUBLE PRECISION"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_products_subcategory_id ON products (subcategory_id)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_products_reference ON products (reference)"))
     
     # Création du compte administrateur initial (identifiants lus depuis l'environnement)
     db: Session = SessionLocal()

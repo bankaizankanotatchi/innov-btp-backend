@@ -1,15 +1,42 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import or_
 from app.core.database import get_db
 from app.api.deps import get_current_editor
-from app.models import Product, Category, User
+from app.models import Product, Category, Subcategory, User
 from app.schemas import ProductResponse, ProductCreate, ProductUpdate, PaginatedProducts
 from app.core.audit import diff, log_action, resolve_names, snapshot
 from app.core.storage import upload_image as store_image
 
-PRODUCT_FIELDS = ["name", "description", "price", "stock", "image_url", "category_id", "is_active"]
+PRODUCT_FIELDS = ["reference", "name", "description", "price", "price_2", "stock", "image_url",
+                  "category_id", "subcategory_id", "is_active"]
+
+
+def _resolve_classification(db: Session, category_id: int | None, subcategory_id: int | None) -> tuple[int | None, int | None]:
+    """Valide le couple catégorie / sous-catégorie.
+
+    - La sous-catégorie est facultative.
+    - Si elle est donnée, elle doit appartenir à la catégorie (la catégorie est déduite si absente).
+    """
+    if category_id:
+        if not db.query(Category).filter(Category.id == category_id).first():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Catégorie associée non trouvée")
+    if subcategory_id:
+        sub = db.query(Subcategory).filter(Subcategory.id == subcategory_id).first()
+        if not sub:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sous-catégorie non trouvée")
+        if category_id and sub.category_id != category_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cette sous-catégorie n'appartient pas à la catégorie choisie",
+            )
+        category_id = sub.category_id
+    return category_id or None, subcategory_id or None
+
+
+def _with_relations(query):
+    return query.options(selectinload(Product.category), selectinload(Product.subcategory))
 
 router = APIRouter()
 
@@ -20,6 +47,7 @@ def get_products(
     size: int = Query(9, ge=1),
     q: Optional[str] = Query(None),
     category_id: Optional[int] = Query(None),
+    subcategory_id: Optional[int] = Query(None),
     min_price: Optional[float] = Query(None),
     max_price: Optional[float] = Query(None),
     db: Session = Depends(get_db)
@@ -30,12 +58,16 @@ def get_products(
         query = query.filter(
             or_(
                 Product.name.ilike(f"%{q}%"),
-                Product.description.ilike(f"%{q}%")
+                Product.description.ilike(f"%{q}%"),
+                Product.reference.ilike(f"%{q}%")
             )
         )
         
     if category_id:
         query = query.filter(Product.category_id == category_id)
+
+    if subcategory_id:
+        query = query.filter(Product.subcategory_id == subcategory_id)
         
     if min_price is not None:
         query = query.filter(Product.price >= min_price)
@@ -47,7 +79,7 @@ def get_products(
     pages = (total + size - 1) // size if total > 0 else 1
     
     offset = (page - 1) * size
-    products = query.order_by(Product.id.desc()).offset(offset).limit(size).all()
+    products = _with_relations(query).order_by(Product.id.desc()).offset(offset).limit(size).all()
     
     return {
         "items": products,
@@ -63,7 +95,7 @@ def get_products_admin(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_editor)
 ):
-    return db.query(Product).order_by(Product.id.desc()).all()
+    return _with_relations(db.query(Product)).order_by(Product.id.desc()).all()
 
 # Route publique (détail)
 @router.get("/{product_id}", response_model=ProductResponse)
@@ -83,22 +115,11 @@ def create_product(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_editor)
 ):
-    if request.category_id:
-        category = db.query(Category).filter(Category.id == request.category_id).first()
-        if not category:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Catégorie associée non trouvée"
-            )
-            
+    category_id, subcategory_id = _resolve_classification(db, request.category_id, request.subcategory_id)
     product = Product(
-        name=request.name,
-        description=request.description,
-        price=request.price,
-        stock=request.stock,
-        image_url=request.image_url,
-        category_id=request.category_id,
-        is_active=request.is_active
+        **request.model_dump(exclude={"category_id", "subcategory_id"}),
+        category_id=category_id,
+        subcategory_id=subcategory_id,
     )
     db.add(product)
     db.flush()
@@ -122,23 +143,23 @@ def update_product(
         )
     before = snapshot(product, PRODUCT_FIELDS)
 
-    if request.category_id is not None:
-        if request.category_id == 0:  # Option pour enlever la catégorie
-            product.category_id = None
+    data = request.model_dump(exclude_unset=True)
+    if "category_id" in data or "subcategory_id" in data:
+        # 0 ou null = retirer ; changer de catégorie sans préciser de sous-catégorie la retire
+        cat = data.get("category_id", product.category_id) or None
+        if "subcategory_id" in data:
+            sub = data["subcategory_id"] or None
         else:
-            category = db.query(Category).filter(Category.id == request.category_id).first()
-            if not category:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Catégorie associée non trouvée"
-                )
-            product.category_id = request.category_id
+            sub = product.subcategory_id if cat == product.category_id else None
+        product.category_id, product.subcategory_id = _resolve_classification(db, cat, sub)
 
-    for key, value in request.model_dump(exclude_unset=True, exclude={"category_id"}).items():
-        setattr(product, key, value)
+    for key, value in data.items():
+        if key not in ("category_id", "subcategory_id"):
+            setattr(product, key, value)
 
     log_action(db, admin, "update", "product", product.id, product.name,
-               resolve_names(db, diff(before, snapshot(product, PRODUCT_FIELDS)), "category_id", Category),
+               resolve_names(db, resolve_names(db, diff(before, snapshot(product, PRODUCT_FIELDS)), "category_id", Category),
+                             "subcategory_id", Subcategory, new_field="subcategory"),
                commit=False)
     db.commit()
     db.refresh(product)

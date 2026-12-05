@@ -48,11 +48,29 @@ class CategoryUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
 
-class CategoryResponse(CategoryBase):
+class SubcategoryBase(BaseModel):
+    name: str = Field(..., min_length=1)
+
+class SubcategoryBrief(BaseModel):
+    id: int
+    name: str
+
+    class Config:
+        from_attributes = True
+
+class SubcategoryResponse(SubcategoryBrief):
+    category_id: int
+    product_count: int = 0
+
+class CategoryBrief(CategoryBase):
     id: int
 
     class Config:
         from_attributes = True
+
+class CategoryResponse(CategoryBrief):
+    product_count: int = 0
+    subcategories: List[SubcategoryResponse] = []
 
 # Product Schemas
 class ProductBase(BaseModel):
@@ -62,6 +80,9 @@ class ProductBase(BaseModel):
     stock: int = Field(0, ge=0)
     image_url: Optional[str] = None
     category_id: Optional[int] = None
+    subcategory_id: Optional[int] = None
+    reference: Optional[str] = None
+    price_2: Optional[float] = Field(None, ge=0)
     is_active: bool = True
 
 class ProductCreate(ProductBase):
@@ -74,11 +95,15 @@ class ProductUpdate(BaseModel):
     stock: Optional[int] = Field(None, ge=0)
     image_url: Optional[str] = None
     category_id: Optional[int] = None
+    subcategory_id: Optional[int] = None
+    reference: Optional[str] = None
+    price_2: Optional[float] = Field(None, ge=0)
     is_active: Optional[bool] = None
 
 class ProductResponse(ProductBase):
     id: int
-    category: Optional[CategoryResponse] = None
+    category: Optional[CategoryBrief] = None
+    subcategory: Optional[SubcategoryBrief] = None
 
     class Config:
         from_attributes = True
